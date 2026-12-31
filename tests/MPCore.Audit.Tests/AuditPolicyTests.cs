@@ -44,7 +44,9 @@ public class AuditPolicyTests
     public void Explicit_mask_style_wins_and_best_effort_is_opt_in()
     {
         var policy = new AuditPolicy();
+#pragma warning disable CS0618 // The obsolete alias must keep its meaning until the next major version.
         policy.Entity<Account>("Banking").Mask(a => a.Iban, MaskStyle.KeepLastFour).BestEffort();
+#pragma warning restore CS0618
         var entity = policy.Entities[typeof(Account)];
         Assert.Equal(MaskStyle.KeepLastFour, entity.Properties["Iban"]);
         Assert.False(entity.Required);
@@ -68,6 +70,69 @@ public class AuditPolicyTests
         policy.Entity<Account>("Banking").Include(a => a.HolderName);
         Assert.Same(policy.Entities[typeof(Account)], policy.Find(typeof(SpecialAccount)));
         Assert.Null(policy.Find(typeof(string)));
+    }
+
+    [Theory]
+    [InlineData("CompanyName", true, false)]     // pan
+    [InlineData("SpanCount", true, false)]       // pan
+    [InlineData("Iban", true, true)]
+    [InlineData("IBANCode", true, true)]
+    [InlineData("HomePhone2", true, true)]
+    [InlineData("card_number", true, true)]
+    [InlineData("CardNumbers", true, true)]
+    [InlineData("PlateNumber", false, true)]     // the product's own word
+    public void Whole_word_masking_masks_words_and_not_fragments(string name, bool byFragment, bool byWord)
+    {
+        Assert.Equal(byFragment, AuditMasking.ByFragment.RequiresMask(name));
+        Assert.Equal(byWord, AuditMasking.ByWholeWord(["plate"]).RequiresMask(name));
+    }
+
+    [Theory]
+    [InlineData("ShippingAddress", true, false)] // pin
+    [InlineData("PasswordHash", true, true)]
+    [InlineData("ApiTokens", true, true)]
+    [InlineData("ApiKey", true, true)]
+    [InlineData("api_key", true, true)]
+    [InlineData("CardPin", true, true)]
+    [InlineData("ClientSecretHash", true, true)]
+    public void Whole_word_masking_still_refuses_credentials(string name, bool byFragment, bool byWord)
+    {
+        Assert.Equal(byFragment, AuditMasking.ByFragment.IsHardExcluded(name));
+        Assert.Equal(byWord, AuditMasking.ByWholeWord([]).IsHardExcluded(name));
+    }
+
+    [Fact]
+    public void Whole_word_masking_is_chosen_before_the_first_entity()
+    {
+        var policy = new AuditPolicy();
+        policy.Entity<Account>("Banking");
+        Assert.Throws<InvalidOperationException>(() => policy.MaskByWholeWords());
+    }
+
+    [Fact]
+    public void A_property_cannot_be_both_audited_and_not_audited()
+    {
+        var policy = new AuditPolicy();
+        Assert.Throws<InvalidOperationException>(() => policy.Entity<Account>("Banking").Include(a => a.HolderName).NotAudited(a => a.HolderName));
+        Assert.Throws<InvalidOperationException>(() => policy.Entity<SpecialAccount>("Banking").NotAudited(a => a.HolderName).Include(a => a.HolderName));
+    }
+
+    [Theory]
+    [InlineData("standard", true, "Account", null, null)]
+    [InlineData(null, true, "Account", null, "DefaultRetentionClass is not set")]
+    [InlineData("standard", true, null, null, "Account is fail-open in the audit list and not approved")]
+    [InlineData("standard", false, "Account", null, "Account is approved in FailOpenAllowed and not fail-open")]
+    [InlineData("standard", true, "Account", "Account", "listed in AlwaysClosed")]
+    public void Capture_options_that_disagree_with_the_audit_list_are_refused(string? retention, bool failOpen, string? allowed, string? closed, string? problem)
+    {
+        var policy = new AuditPolicy();
+        policy.Entity<Account>("Banking").FailurePolicy(failOpen ? AuditFailurePolicy.FailOpen : AuditFailurePolicy.FailClosed);
+        var options = new AuditCaptureOptions { DefaultRetentionClass = retention };
+        if (allowed is not null) options.FailOpenAllowed.Add(allowed);
+        if (closed is not null) options.AlwaysClosed.Add(closed);
+
+        if (problem is null) options.Validate(policy);
+        else Assert.Contains(problem, Assert.Throws<InvalidOperationException>(() => options.Validate(policy)).Message);
     }
 
     [Fact]

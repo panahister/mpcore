@@ -16,7 +16,7 @@ public sealed class TemplateContractTests
     /// published version is never rebuilt with different bytes, so this constant moves only when a
     /// new prerelease is cut.
     /// </summary>
-    private const string CohortVersion = "1.0.1";
+    private const string CohortVersion = "1.1.0";
 
     [Fact]
     public void The_template_targets_the_current_cohort_and_the_transport_neutral_host()
@@ -1320,7 +1320,10 @@ public sealed class TemplateContractTests
         Assert.Contains("throw new InvalidOperationException(", source, StringComparison.Ordinal);
         Assert.Contains("\"password\"", source, StringComparison.Ordinal);
         Assert.Contains("\"iban\"", source, StringComparison.Ordinal);
-        Assert.Contains("public bool Required { get; internal set; } = true;", source, StringComparison.Ordinal);
+        // Fail-closed is the default because it is the enum's zero value, and nothing sets the policy at declaration.
+        Assert.Contains("FailClosed = 0,", source, StringComparison.Ordinal);
+        Assert.Contains("public bool Required => FailurePolicy == AuditFailurePolicy.FailClosed;", source, StringComparison.Ordinal);
+        Assert.Contains("public AuditFailurePolicy FailurePolicy { get; internal set; }\n", source, StringComparison.Ordinal);
     }
 
     [Fact]

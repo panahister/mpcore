@@ -24,6 +24,20 @@ public interface ITrackableEntity
 }
 
 /// <summary>
+/// An entity whose version starts at 1 and rises by one with every save that changes it, deletion included.
+/// Opt-in: implement it with a stored property that has a setter, private if you like. The persistence adapter sets
+/// it. It orders the history of a record, and can serve as its concurrency token.
+/// </summary>
+/// <remarks>
+/// The version is of the entity's own row. A change of a related entity alone does not raise it.
+/// </remarks>
+public interface IVersionedEntity
+{
+    /// <summary>Gets the version of the last save, or 0 before the first.</summary>
+    long Version { get; }
+}
+
+/// <summary>
 /// An entity with identity-based equality. Two transient entities are never equal, so an unsaved
 /// entity can never be mistaken for a persisted one.
 /// </summary>

@@ -4,6 +4,9 @@
     <Description>EF Core and PostgreSQL implementation of MP Core business audit: same-transaction entity-change capture through a SaveChanges interceptor, detached recording of rejected attempts, and paged querying.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="MPCore.Audit.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../MPCore.Audit.Abstractions/MPCore.Audit.Abstractions.csproj" />
     <ProjectReference Include="../MPCore.Security.Abstractions/MPCore.Security.Abstractions.csproj" />
     <ProjectReference Include="../MPCore.Tenancy.Abstractions/MPCore.Tenancy.Abstractions.csproj" />

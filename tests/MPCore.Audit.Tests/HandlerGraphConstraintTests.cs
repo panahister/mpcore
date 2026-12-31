@@ -19,7 +19,9 @@ public sealed class HandlerGraphConstraintTests
     public static TheoryData<Type> TypesInTheRecorderGraph() =>
     [
         typeof(BusinessAuditRecorder),
-        typeof(EntityFrameworkAuditSink<AuditTestContext>),
+        typeof(AuditReadRecorder),
+        typeof(AuditEnrichment),
+        typeof(CompletingAuditSink<AuditTestContext>),
     ];
 
     [Theory]
@@ -31,6 +33,7 @@ public sealed class HandlerGraphConstraintTests
             .SelectMany(static c => c.GetParameters())
             .Select(static p => p.ParameterType)
             .ToArray();
+        Assert.Single(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)); // generated code must have no choice
         Assert.DoesNotContain(typeof(IServiceProvider), parameters);
         Assert.DoesNotContain(typeof(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory), parameters);
     }

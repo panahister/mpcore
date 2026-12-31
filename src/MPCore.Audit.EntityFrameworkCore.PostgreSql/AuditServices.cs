@@ -7,16 +7,12 @@ using Npgsql;
 namespace MPCore.Audit.EntityFrameworkCore;
 
 /// <summary>
-/// Writes entries through the business context (same transaction) or through a connection of their own
-/// (detached, surviving a rollback).
+/// Appends entries through the host's DbContext, stored exactly as they are given. A host registers
+/// <see cref="CompletingAuditSink{TContext}"/> instead; this type stays for code that creates a sink itself, and
+/// refuses a table of <see cref="AuditTableShape.Collected"/>, whose records it could not complete.
 /// </summary>
-/// <remarks>
-/// This type sits in the dependency graph of every handler that declares
-/// <see cref="IBusinessAuditRecorder"/>, and Wolverine generates that code without service location
-/// (ADR-011 §7). It therefore takes no <see cref="IServiceProvider"/> and no scope factory: a detached write
-/// clones the business context's PostgreSQL connection instead of asking a container for a second context.
-/// </remarks>
-public sealed class EntityFrameworkAuditSink<TContext> : IAuditSink where TContext : DbContext
+public sealed class EntityFrameworkAuditSink<TContext> : IAuditSink
+    where TContext : DbContext
 {
     private readonly TContext _context;
 
@@ -29,35 +25,116 @@ public sealed class EntityFrameworkAuditSink<TContext> : IAuditSink where TConte
     /// <inheritdoc />
     public ValueTask AppendAsync(AuditEntry entry, CancellationToken cancellationToken = default)
     {
-        _context.Set<AuditRecord>().Add(AuditRecord.From(entry));
+        ArgumentNullException.ThrowIfNull(entry);
+        RequireBasicTable();
+        AuditAppend.Attached(_context, entry);
         return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc />
-    public async ValueTask AppendDetachedAsync(AuditEntry entry, CancellationToken cancellationToken = default)
+    public ValueTask AppendDetachedAsync(AuditEntry entry, CancellationToken cancellationToken = default)
     {
-        // A connection of its own — same server, same credentials, never enlisted in the business
-        // transaction — so the record is committed whatever that transaction does, including roll back.
-        if (_context.Database.GetDbConnection() is not NpgsqlConnection business)
-        {
-            throw new InvalidOperationException(
-                "Detached audit writes need the PostgreSQL provider: the audit context must use UseNpgsql.");
-        }
+        ArgumentNullException.ThrowIfNull(entry);
+        RequireBasicTable();
+        return AuditAppend.DetachedAsync(_context, entry, cancellationToken);
+    }
 
-        await using var connection = business.CloneWith(business.ConnectionString);
-        await using var writer = new DetachedAuditWriter(DetachedAuditWriter.OptionsFor(connection));
-        writer.Set<AuditRecord>().Add(AuditRecord.From(entry));
-        await writer.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    private void RequireBasicTable()
+    {
+        if (_context.AuditShape() == AuditTableShape.Collected)
+        {
+            throw new InvalidOperationException($"{typeof(TContext).Name} maps the collected audit table, whose records EntityFrameworkAuditSink cannot complete. Resolve IAuditSink from a host that calls AddMPCoreAudit with AuditCaptureOptions.");
+        }
     }
 }
 
-/// <summary>A context that maps the audit table and nothing else, for detached writes.</summary>
-internal sealed class DetachedAuditWriter(DbContextOptions<DetachedAuditWriter> options) : DbContext(options)
+/// <summary>
+/// Appends entries through the host's DbContext, after <see cref="AuditEnrichment"/> has checked and completed them.
+/// </summary>
+/// <remarks>
+/// This type sits in the dependency graph of every handler that declares <see cref="IBusinessAuditRecorder"/>, and
+/// Wolverine generates that code without service location (ADR-011 §7). It therefore takes no
+/// <see cref="IServiceProvider"/> and no scope factory: a detached write clones the business context's PostgreSQL
+/// connection instead of asking a container for a second context.
+/// It has one constructor on purpose. Given a choice, the code Wolverine generates for a handler does not choose as
+/// the container does, and a sink built without the enrichment would store incomplete records in silence.
+/// </remarks>
+public sealed class CompletingAuditSink<TContext> : IAuditSink
+    where TContext : DbContext
 {
-    public static DbContextOptions<DetachedAuditWriter> OptionsFor(NpgsqlConnection connection) =>
-        new DbContextOptionsBuilder<DetachedAuditWriter>().UseNpgsql(connection).Options;
+    private readonly TContext _context;
+    private readonly AuditEnrichment _enrichment;
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyMPCoreAudit();
+    /// <summary>Creates the sink.</summary>
+    public CompletingAuditSink(TContext context, AuditEnrichment enrichment)
+    {
+        _context = context;
+        _enrichment = enrichment;
+    }
+
+    /// <inheritdoc />
+    public ValueTask AppendAsync(AuditEntry entry, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        _enrichment.RequireShape(_context);
+        AuditAppend.Attached(_context, _enrichment.Complete(entry, null, null));
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask AppendDetachedAsync(AuditEntry entry, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        _enrichment.RequireShape(_context);
+        var complete = _enrichment.Complete(entry, null, null);
+        return AuditAppend.DetachedAsync(_context, _enrichment.Collected ? complete with { Position = 0 } : complete, cancellationToken);
+    }
+}
+
+/// <summary>The two ways an entry reaches the table: with the business transaction, or committed apart from it.</summary>
+internal static class AuditAppend
+{
+    public static void Attached(DbContext context, AuditEntry entry) => context.Set<AuditRecord>().Add(AuditRecord.From(entry));
+
+    public static async ValueTask DetachedAsync(DbContext context, AuditEntry entry, CancellationToken cancellationToken)
+    {
+        await using var connection = OwnConnection(context);
+        await using var writer = AuditWriter.For(context, connection);
+        writer.Set<AuditRecord>().Add(AuditRecord.From(entry));
+        await writer.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A connection of its own — same server, same credentials, never enlisted in the business transaction — so
+    /// what it writes is committed whatever that transaction does, including roll back.
+    /// </summary>
+    public static NpgsqlConnection OwnConnection(DbContext context) =>
+        context.Database.GetDbConnection() is NpgsqlConnection business
+            ? business.CloneWith(business.ConnectionString)
+            : throw new InvalidOperationException("Audit records on a connection of their own need the PostgreSQL provider: the audit context must use UseNpgsql.");
+}
+
+/// <summary>
+/// A context that maps the audit table and nothing else. It writes on the connection it is given: a connection of
+/// its own for a detached record, or the business connection for a record that must not touch the business
+/// context's change tracker.
+/// </summary>
+internal abstract class AuditWriter(DbContextOptions options) : DbContext(options)
+{
+    public static AuditWriter For(DbContext business, NpgsqlConnection connection) => business.AuditShape() == AuditTableShape.Collected
+        ? new CollectedAuditWriter(new DbContextOptionsBuilder<CollectedAuditWriter>().UseNpgsql(connection).Options)
+        : new BasicAuditWriter(new DbContextOptionsBuilder<BasicAuditWriter>().UseNpgsql(connection).Options);
+}
+
+// One type for each shape: EF Core caches a model by the type of its context.
+internal sealed class BasicAuditWriter(DbContextOptions<BasicAuditWriter> options) : AuditWriter(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyMPCoreAudit(AuditTableShape.Basic);
+}
+
+internal sealed class CollectedAuditWriter(DbContextOptions<CollectedAuditWriter> options) : AuditWriter(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyMPCoreAudit(AuditTableShape.Collected);
 }
 
 /// <summary>Records business actions with the current actor and correlation.</summary>
@@ -113,6 +190,76 @@ public sealed class BusinessAuditRecorder : IBusinessAuditRecorder
     };
 }
 
+/// <summary>Records audited reads, each committed on a connection of its own before the call returns.</summary>
+public sealed class AuditReadRecorder : IAuditReadRecorder
+{
+    private readonly IAuditSink _sink;
+    private readonly IAuditContext _context;
+    private readonly TimeProvider _clock;
+
+    /// <summary>Creates the recorder.</summary>
+    public AuditReadRecorder(IAuditSink sink, IAuditContext context, TimeProvider clock)
+    {
+        _sink = sink;
+        _context = context;
+        _clock = clock;
+    }
+
+    /// <inheritdoc />
+    public ValueTask RecordReadAsync(string module, string action, string? entityType = null, string? entityId = null,
+        IReadOnlyDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default) =>
+        _sink.AppendDetachedAsync(Entry(module, action, entityType, entityId, AuditOutcome.Succeeded, null, metadata, null), cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask<AuditReadAttempt> StartReadAsync(string module, string action, string? entityType = null, string? entityId = null,
+        IReadOnlyDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default)
+    {
+        var attempt = new AuditReadAttempt(Guid.CreateVersion7(), module, action, entityType, entityId);
+        await _sink.AppendDetachedAsync(Entry(module, action, entityType, entityId, AuditOutcome.Started, null, metadata, attempt), cancellationToken).ConfigureAwait(false);
+        return attempt;
+    }
+
+    /// <inheritdoc />
+    public ValueTask CompleteReadAsync(AuditReadAttempt attempt, AuditOutcome outcome, AuditFailure? failure = null,
+        IReadOnlyDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        if (outcome == AuditOutcome.Started)
+        {
+            throw new ArgumentException("A completed read has an outcome: succeeded, rejected or failed.", nameof(outcome));
+        }
+
+        return _sink.AppendDetachedAsync(Entry(attempt.Module, attempt.Action, attempt.EntityType, attempt.EntityId, outcome, failure, metadata, attempt), cancellationToken);
+    }
+
+    private AuditEntry Entry(string module, string action, string? entityType, string? entityId, AuditOutcome outcome,
+        AuditFailure? failure, IReadOnlyDictionary<string, string>? metadata, AuditReadAttempt? attempt)
+    {
+        var context = metadata is null ? [] : new Dictionary<string, string>(metadata);
+        if (attempt is not null)
+        {
+            context[AuditReadAttempt.MetadataKey] = attempt.AttemptId.ToString();
+        }
+
+        return new AuditEntry
+        {
+            OccurredAtUtc = _clock.GetUtcNow(),
+            Actor = _context.Actor,
+            TenantId = _context.TenantId,
+            Module = module,
+            Category = AuditCategory.Read,
+            EntityType = entityType,
+            EntityId = entityId,
+            Action = action,
+            Outcome = outcome,
+            Failure = failure,
+            CorrelationId = _context.CorrelationId,
+            OperationId = _context.OperationId,
+            Metadata = context,
+        };
+    }
+}
+
 /// <summary>Paged, filtered reads. Page size is capped at <see cref="MaxPageSize"/>.</summary>
 public sealed class EntityFrameworkAuditQuery<TContext> : IAuditQuery where TContext : DbContext
 {
@@ -164,15 +311,39 @@ public static class AuditServiceCollectionExtensions
 {
     /// <summary>
     /// Registers business audit for <typeparamref name="TContext"/>. The context must call
-    /// <see cref="AuditModelBuilderExtensions.ApplyMPCoreAudit"/> and be registered with
+    /// <see cref="AuditModelBuilderExtensions.ApplyMPCoreAudit(ModelBuilder)"/> and be registered with
     /// <c>UseMPCoreAudit</c> on its options so the interceptor runs.
     /// </summary>
     public static IServiceCollection AddMPCoreAudit<TContext>(this IServiceCollection services, Action<AuditPolicy> configurePolicy)
         where TContext : DbContext
     {
         ArgumentNullException.ThrowIfNull(configurePolicy);
+        return services.AddAudit<TContext>(configurePolicy, null);
+    }
+
+    /// <summary>
+    /// Registers business audit whose records can be collected into one audit log with those of other services:
+    /// see <see cref="AuditCaptureOptions"/>. The context must map the table with
+    /// <see cref="AuditTableShape.Collected"/>. Throws, and so stops the host from starting, when the options are
+    /// incomplete or disagree with the audit list.
+    /// </summary>
+    public static IServiceCollection AddMPCoreAudit<TContext>(this IServiceCollection services, Action<AuditPolicy> configurePolicy,
+        Action<AuditCaptureOptions> configureCapture)
+        where TContext : DbContext
+    {
+        ArgumentNullException.ThrowIfNull(configurePolicy);
+        ArgumentNullException.ThrowIfNull(configureCapture);
+        var capture = new AuditCaptureOptions();
+        configureCapture(capture);
+        return services.AddAudit<TContext>(configurePolicy, capture);
+    }
+
+    private static IServiceCollection AddAudit<TContext>(this IServiceCollection services, Action<AuditPolicy> configurePolicy, AuditCaptureOptions? capture)
+        where TContext : DbContext
+    {
         var policy = new AuditPolicy();
         configurePolicy(policy);
+        capture?.Validate(policy);
 
         services.AddSingleton(policy);
         services.TryAddTimeProvider();
@@ -181,10 +352,17 @@ public static class AuditServiceCollectionExtensions
         // generate handler code without service location; a scoped interceptor could not be resolved there.
         // Both read the actor and the tenant at the moment of each save, from accessors that are ambient.
         services.AddSingleton<IAuditContext, CurrentActorAuditContext>();
+        services.AddSingleton(provider => new AuditEnrichment(policy, capture, provider.GetService<IAuditAccessAttributeResolver>(), provider.GetService<IAuditCapacity>()));
         services.AddSingleton<AuditSaveChangesInterceptor>();
-        services.AddScoped<IAuditSink, EntityFrameworkAuditSink<TContext>>();
+        services.AddScoped<IAuditSink, CompletingAuditSink<TContext>>();
         services.AddScoped<IBusinessAuditRecorder, BusinessAuditRecorder>();
+        services.AddScoped<IAuditReadRecorder, AuditReadRecorder>();
         services.AddScoped<IAuditQuery, EntityFrameworkAuditQuery<TContext>>();
+        if (capture is not null)
+        {
+            services.AddScoped<IAuditUnsentRecords, EntityFrameworkUnsentAuditRecords<TContext>>();
+        }
+
         return services;
     }
 

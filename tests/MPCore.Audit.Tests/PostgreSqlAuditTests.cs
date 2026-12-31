@@ -215,7 +215,7 @@ public class PostgreSqlAuditTests : IAsyncLifetime
             Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<AuditTestContext>().Accounts.CountAsync());
         }
 
-        await using var lenient = Build(policy => policy.Entity<Account>("Banking").Include(a => a.HolderName).IncludeMissing().BestEffort());
+        await using var lenient = Build(policy => policy.Entity<Account>("Banking").Include(a => a.HolderName).IncludeMissing().FailurePolicy(AuditFailurePolicy.FailOpen));
         await using (var scope = lenient.CreateAsyncScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<AuditTestContext>();

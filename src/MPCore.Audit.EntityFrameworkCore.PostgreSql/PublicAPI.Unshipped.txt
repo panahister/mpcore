@@ -1,1 +1,35 @@
 #nullable enable
+MPCore.Audit.EntityFrameworkCore.CompletingAuditSink<TContext>
+MPCore.Audit.EntityFrameworkCore.CompletingAuditSink<TContext>.AppendAsync(MPCore.Audit.AuditEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+MPCore.Audit.EntityFrameworkCore.CompletingAuditSink<TContext>.AppendDetachedAsync(MPCore.Audit.AuditEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+MPCore.Audit.EntityFrameworkCore.CompletingAuditSink<TContext>.CompletingAuditSink(TContext! context, MPCore.Audit.EntityFrameworkCore.AuditEnrichment! enrichment) -> void
+MPCore.Audit.EntityFrameworkCore.AuditCoverage
+MPCore.Audit.EntityFrameworkCore.AuditEnrichment
+MPCore.Audit.EntityFrameworkCore.AuditReadRecorder
+MPCore.Audit.EntityFrameworkCore.AuditReadRecorder.AuditReadRecorder(MPCore.Audit.IAuditSink! sink, MPCore.Audit.IAuditContext! context, System.TimeProvider! clock) -> void
+MPCore.Audit.EntityFrameworkCore.AuditReadRecorder.CompleteReadAsync(MPCore.Audit.AuditReadAttempt! attempt, MPCore.Audit.AuditOutcome outcome, MPCore.Audit.AuditFailure? failure = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+MPCore.Audit.EntityFrameworkCore.AuditReadRecorder.RecordReadAsync(string! module, string! action, string? entityType = null, string? entityId = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+MPCore.Audit.EntityFrameworkCore.AuditReadRecorder.StartReadAsync(string! module, string! action, string? entityType = null, string? entityId = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<MPCore.Audit.AuditReadAttempt!>
+MPCore.Audit.EntityFrameworkCore.AuditRecord.AccessAttributes.get -> string!
+MPCore.Audit.EntityFrameworkCore.AuditRecord.AccessAttributes.set -> void
+MPCore.Audit.EntityFrameworkCore.AuditRecord.EventId.get -> System.Guid
+MPCore.Audit.EntityFrameworkCore.AuditRecord.EventId.set -> void
+MPCore.Audit.EntityFrameworkCore.AuditRecord.Position.get -> int?
+MPCore.Audit.EntityFrameworkCore.AuditRecord.Position.set -> void
+MPCore.Audit.EntityFrameworkCore.AuditRecord.RecordVersion.get -> long?
+MPCore.Audit.EntityFrameworkCore.AuditRecord.RecordVersion.set -> void
+MPCore.Audit.EntityFrameworkCore.AuditRecord.RetentionClass.get -> string?
+MPCore.Audit.EntityFrameworkCore.AuditRecord.RetentionClass.set -> void
+MPCore.Audit.EntityFrameworkCore.AuditRecord.Scope.get -> int?
+MPCore.Audit.EntityFrameworkCore.AuditRecord.Scope.set -> void
+MPCore.Audit.EntityFrameworkCore.AuditTableShape
+MPCore.Audit.EntityFrameworkCore.AuditTableShape.Basic = 0 -> MPCore.Audit.EntityFrameworkCore.AuditTableShape
+MPCore.Audit.EntityFrameworkCore.AuditTableShape.Collected = 1 -> MPCore.Audit.EntityFrameworkCore.AuditTableShape
+static MPCore.Audit.EntityFrameworkCore.AuditCoverage.FindUndecided(Microsoft.EntityFrameworkCore.Metadata.IReadOnlyModel! model, MPCore.Audit.AuditPolicy! policy) -> System.Collections.Generic.IReadOnlyList<string!>!
+static MPCore.Audit.EntityFrameworkCore.AuditModelBuilderExtensions.ApplyMPCoreAudit(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, MPCore.Audit.EntityFrameworkCore.AuditTableShape shape) -> Microsoft.EntityFrameworkCore.ModelBuilder!
+static MPCore.Audit.EntityFrameworkCore.AuditServiceCollectionExtensions.AddMPCoreAudit<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<MPCore.Audit.AuditPolicy!>! configurePolicy, System.Action<MPCore.Audit.AuditCaptureOptions!>! configureCapture) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+MPCore.Audit.EntityFrameworkCore.AuditRecord.SentAtUtc.get -> System.DateTimeOffset?
+MPCore.Audit.EntityFrameworkCore.AuditRecord.SentAtUtc.set -> void
+MPCore.Audit.EntityFrameworkCore.EntityFrameworkUnsentAuditRecords<TContext>
+MPCore.Audit.EntityFrameworkCore.EntityFrameworkUnsentAuditRecords<TContext>.EntityFrameworkUnsentAuditRecords(TContext! context, System.TimeProvider! clock) -> void
+MPCore.Audit.EntityFrameworkCore.EntityFrameworkUnsentAuditRecords<TContext>.HandOverAsync(int maxRecords, System.Func<System.Collections.Generic.IReadOnlyList<MPCore.Audit.AuditEntry!>!, System.Data.Common.DbTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! handOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!

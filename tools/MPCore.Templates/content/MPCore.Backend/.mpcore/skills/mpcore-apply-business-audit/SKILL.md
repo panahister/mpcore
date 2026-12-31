@@ -31,6 +31,20 @@ capability is a documented manual change (docs/getting-started.md), decided by t
 - The actor comes from the validated token; never accept it from the request.
 - Nothing updates or deletes an audit row from application code. Retention is a database decision.
 
+## When records leave this service
+
+Only when the owner wants the records of several services in one audit log. Do these together; each is
+refused without the other, and an existing table needs a migration:
+
+- pass `AuditCaptureOptions` to `AddMPCoreAudit` (`DefaultRetentionClass` is required; set
+  `DefaultTenantId` only in a single-tenant product);
+- map the table with `ApplyMPCoreAudit(AuditTableShape.Collected)`.
+
+A record without a tenant is then refused. Open `AuditPlatformScope.Enter()` only around work that truly
+belongs to no tenant, never to silence that error. `FailurePolicy(AuditFailurePolicy.FailOpen)` needs the
+owner's approval, recorded in `FailOpenAllowed`. Record an audited read with `IAuditReadRecorder`, and await
+it before returning the data.
+
 ## Steps
 
 1. Name the entity and the business actions involved; get the property list approved.

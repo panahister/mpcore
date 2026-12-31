@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace MPCore.Audit;
 
 /// <summary>Where audit entries go. Implemented by a provider package.</summary>
@@ -27,6 +29,137 @@ public interface IBusinessAuditRecorder
     ValueTask RecordAttemptAsync(string module, string action, AuditOutcome outcome, AuditFailure? failure = null,
         string? reason = null, string? entityType = null, string? entityId = null,
         IReadOnlyDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Records reads that are themselves audited. A record is committed before the call returns, and a failure to
+/// write it reaches the caller: await the record first and return the data after it, so that no data leaves
+/// without its record.
+/// </summary>
+public interface IAuditReadRecorder
+{
+    /// <summary>One completed read, such as opening a record that holds personal data.</summary>
+    ValueTask RecordReadAsync(string module, string action, string? entityType = null, string? entityId = null,
+        IReadOnlyDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The start of a long read, such as an export. Returns the attempt, to pass to <see cref="CompleteReadAsync"/>.
+    /// </summary>
+    ValueTask<AuditReadAttempt> StartReadAsync(string module, string action, string? entityType = null, string? entityId = null,
+        IReadOnlyDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The end of a read begun with <see cref="StartReadAsync"/>, linked to it by the attempt id.</summary>
+    ValueTask CompleteReadAsync(AuditReadAttempt attempt, AuditOutcome outcome, AuditFailure? failure = null,
+        IReadOnlyDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default);
+}
+
+/// <summary>A read that has started. Both of its records carry <see cref="AttemptId"/> in their metadata, under <see cref="MetadataKey"/>.</summary>
+public sealed record AuditReadAttempt(Guid AttemptId, string Module, string Action, string? EntityType, string? EntityId)
+{
+    /// <summary>The metadata key that links the start of an attempt with its outcome.</summary>
+    public const string MetadataKey = "attemptId";
+}
+
+/// <summary>
+/// Supplies the access dimensions of a record, such as a city or a business unit, which only the product knows.
+/// Implemented by the product and registered as a singleton. A failure is a capture failure.
+/// </summary>
+public interface IAuditAccessAttributeResolver
+{
+    /// <summary>The dimensions of one record.</summary>
+    /// <param name="entry">The record, complete but for its access attributes.</param>
+    /// <param name="entity">The changed entity, or null for an action or a read.</param>
+    IReadOnlyDictionary<string, string?> Resolve(AuditEntry entry, object? entity);
+}
+
+/// <summary>
+/// Marks a stretch of code whose audit records belong to the platform and to no tenant. Flows with the async
+/// context and ends with the scope. Without it, a record with no tenant is refused: a tenant that is missing
+/// by mistake must never look like a platform event.
+/// </summary>
+public static class AuditPlatformScope
+{
+    private static readonly AsyncLocal<bool> Ambient = new();
+
+    /// <summary>Whether a scope is open.</summary>
+    public static bool IsActive => Ambient.Value;
+
+    /// <summary>Opens a scope. Dispose to leave it.</summary>
+    public static IDisposable Enter()
+    {
+        var previous = Ambient.Value;
+        Ambient.Value = true;
+        return new Exit(previous);
+    }
+
+    private sealed class Exit(bool previous) : IDisposable
+    {
+        public void Dispose() => Ambient.Value = previous;
+    }
+}
+
+/// <summary>
+/// Committed records that have not left the service yet, for a relay that sends them to the audit log of the
+/// product. Registered for a host that uses <see cref="AuditCaptureOptions"/>.
+/// </summary>
+public interface IAuditUnsentRecords
+{
+    /// <summary>
+    /// Takes up to <paramref name="maxRecords"/> unsent records, oldest first, gives them to
+    /// <paramref name="handOver"/> and marks them sent, all in one transaction on a connection of its own. When
+    /// <paramref name="handOver"/> throws, nothing is marked. Replicas may call it at the same time: no record is
+    /// given to two of them. A record written before the host adopted <see cref="AuditCaptureOptions"/> has no
+    /// scope and is never taken.
+    /// </summary>
+    /// <param name="maxRecords">The largest number of records to take. At least one.</param>
+    /// <param name="handOver">
+    /// Stores the outgoing messages with the transaction it is given, so that a mark and its message commit
+    /// together. It must not commit, and must not send anything itself. Not called when nothing is unsent.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call; nothing is then marked.</param>
+    /// <returns>How many records were marked. The transaction has committed when this returns.</returns>
+    Task<int> HandOverAsync(int maxRecords, Func<IReadOnlyList<AuditEntry>, DbTransaction, CancellationToken, Task> handOver,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Says whether there is room for more records. Registered as a singleton by whoever sends the records away and so
+/// knows how many are waiting, for a host that uses <see cref="AuditCaptureOptions"/>. Without one there is always room.
+/// </summary>
+/// <remarks>It is asked for each record, on the path of every save: answer from memory, and do not throw.</remarks>
+public interface IAuditCapacity
+{
+    /// <summary>What may be recorded at this moment.</summary>
+    AuditCapacity Current { get; }
+}
+
+/// <summary>What may be recorded.</summary>
+public enum AuditCapacity
+{
+    /// <summary>Every record.</summary>
+    Available = 0,
+
+    /// <summary>
+    /// Gap records only. A change that needs its record is refused with <see cref="AuditCapacityExceededException"/>,
+    /// and so are actions, attempts and reads. A change of a fail-open entity proceeds and leaves a gap record.
+    /// </summary>
+    GapRecordsOnly = 1,
+
+    /// <summary>Nothing. A change of a fail-open entity proceeds, and its lost gap record is only counted.</summary>
+    Exhausted = 2,
+}
+
+/// <summary>
+/// An audit record was refused because too many are waiting to be sent, so what needed it did not happen. It can be
+/// tried again later. A host may answer it as "temporarily unavailable".
+/// </summary>
+public sealed class AuditCapacityExceededException : InvalidOperationException
+{
+    /// <summary>Creates the exception.</summary>
+    public AuditCapacityExceededException()
+        : base("There is no room for another audit record: too many are waiting to be sent to the audit log. What needs a record is refused until fewer are waiting.")
+    {
+    }
 }
 
 /// <summary>Filter for reading the trail. Every member is optional; the page is never unbounded.</summary>

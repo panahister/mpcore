@@ -1,1 +1,3 @@
 #nullable enable
+MPCore.Domain.Model.IVersionedEntity
+MPCore.Domain.Model.IVersionedEntity.Version.get -> long

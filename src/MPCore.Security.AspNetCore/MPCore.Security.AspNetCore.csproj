@@ -11,5 +11,10 @@
     <!-- Microsoft.Extensions.Options and Microsoft.Extensions.Logging.Abstractions arrive with the
          Microsoft.AspNetCore.App framework reference and must not be referenced explicitly. -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- Not used by this package's code. JwtBearer brings it through Microsoft.IdentityModel.Tokens at 10.0.2, which
+         has a known high severity vulnerability (GHSA-jhxf-6qff-p2jg), and no 10.0.x version of JwtBearer asks for
+         the fixed 10.0.16. The reference puts the fixed version into this package's own dependencies, so every
+         consumer gets it. Remove it when JwtBearer brings 10.0.16 or later by itself. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 </Project>

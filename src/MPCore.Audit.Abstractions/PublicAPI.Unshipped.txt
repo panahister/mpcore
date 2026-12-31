@@ -1,1 +1,83 @@
 #nullable enable
+MPCore.Audit.AuditCaptureOptions
+MPCore.Audit.AuditCaptureOptions.AlwaysClosed.get -> System.Collections.Generic.ISet<string!>!
+MPCore.Audit.AuditCaptureOptions.AuditCaptureOptions() -> void
+MPCore.Audit.AuditCaptureOptions.DefaultRetentionClass.get -> string?
+MPCore.Audit.AuditCaptureOptions.DefaultRetentionClass.set -> void
+MPCore.Audit.AuditCaptureOptions.DefaultTenantId.get -> string?
+MPCore.Audit.AuditCaptureOptions.DefaultTenantId.set -> void
+MPCore.Audit.AuditCaptureOptions.FailOpenAllowed.get -> System.Collections.Generic.ISet<string!>!
+MPCore.Audit.AuditCategory.CaptureGap = 3 -> MPCore.Audit.AuditCategory
+MPCore.Audit.AuditCategory.Read = 2 -> MPCore.Audit.AuditCategory
+MPCore.Audit.AuditEntityPolicy.FailurePolicy.get -> MPCore.Audit.AuditFailurePolicy
+MPCore.Audit.AuditEntityPolicy.NotAuditedProperties.get -> System.Collections.Generic.IReadOnlySet<string!>!
+MPCore.Audit.AuditEntityPolicy.RetentionClass.get -> string?
+MPCore.Audit.AuditEntityPolicy.VersionProperty.get -> string?
+MPCore.Audit.AuditEntityPolicyBuilder<TEntity>.FailurePolicy(MPCore.Audit.AuditFailurePolicy failurePolicy) -> MPCore.Audit.AuditEntityPolicyBuilder<TEntity>!
+MPCore.Audit.AuditEntityPolicyBuilder<TEntity>.NotAudited(System.Linq.Expressions.Expression<System.Func<TEntity, object?>!>! property) -> MPCore.Audit.AuditEntityPolicyBuilder<TEntity>!
+MPCore.Audit.AuditEntityPolicyBuilder<TEntity>.Retention(string! retentionClass) -> MPCore.Audit.AuditEntityPolicyBuilder<TEntity>!
+MPCore.Audit.AuditEntityPolicyBuilder<TEntity>.Version(System.Linq.Expressions.Expression<System.Func<TEntity, long>!>! property) -> MPCore.Audit.AuditEntityPolicyBuilder<TEntity>!
+MPCore.Audit.AuditEntry.AccessAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string?>!
+MPCore.Audit.AuditEntry.AccessAttributes.init -> void
+MPCore.Audit.AuditEntry.EventId.get -> System.Guid?
+MPCore.Audit.AuditEntry.EventId.init -> void
+MPCore.Audit.AuditEntry.Position.get -> int?
+MPCore.Audit.AuditEntry.Position.init -> void
+MPCore.Audit.AuditEntry.RecordVersion.get -> long?
+MPCore.Audit.AuditEntry.RecordVersion.init -> void
+MPCore.Audit.AuditEntry.RetentionClass.get -> string?
+MPCore.Audit.AuditEntry.RetentionClass.init -> void
+MPCore.Audit.AuditEntry.Scope.get -> MPCore.Audit.AuditScopeKind?
+MPCore.Audit.AuditEntry.Scope.init -> void
+MPCore.Audit.AuditFailurePolicy
+MPCore.Audit.AuditFailurePolicy.FailClosed = 0 -> MPCore.Audit.AuditFailurePolicy
+MPCore.Audit.AuditFailurePolicy.FailOpen = 1 -> MPCore.Audit.AuditFailurePolicy
+MPCore.Audit.AuditOutcome.Started = 3 -> MPCore.Audit.AuditOutcome
+MPCore.Audit.AuditPlatformScope
+MPCore.Audit.AuditPolicy.ActionCatalogue.get -> System.Collections.Generic.IReadOnlySet<string!>!
+MPCore.Audit.AuditPolicy.Actions(params string![]! actions) -> MPCore.Audit.AuditPolicy!
+MPCore.Audit.AuditPolicy.MaskByWholeWords(params string![]! additionalMaskedWords) -> MPCore.Audit.AuditPolicy!
+MPCore.Audit.AuditPolicy.NotAudited<TEntity>() -> MPCore.Audit.AuditPolicy!
+MPCore.Audit.AuditPolicy.NotAuditedEntities.get -> System.Collections.Generic.IReadOnlySet<System.Type!>!
+MPCore.Audit.AuditReadAttempt
+MPCore.Audit.AuditReadAttempt.<Clone>$() -> MPCore.Audit.AuditReadAttempt!
+MPCore.Audit.AuditReadAttempt.Action.get -> string!
+MPCore.Audit.AuditReadAttempt.Action.init -> void
+MPCore.Audit.AuditReadAttempt.AttemptId.get -> System.Guid
+MPCore.Audit.AuditReadAttempt.AttemptId.init -> void
+MPCore.Audit.AuditReadAttempt.AuditReadAttempt(System.Guid AttemptId, string! Module, string! Action, string? EntityType, string? EntityId) -> void
+MPCore.Audit.AuditReadAttempt.Deconstruct(out System.Guid AttemptId, out string! Module, out string! Action, out string? EntityType, out string? EntityId) -> void
+MPCore.Audit.AuditReadAttempt.EntityId.get -> string?
+MPCore.Audit.AuditReadAttempt.EntityId.init -> void
+MPCore.Audit.AuditReadAttempt.EntityType.get -> string?
+MPCore.Audit.AuditReadAttempt.EntityType.init -> void
+MPCore.Audit.AuditReadAttempt.Equals(MPCore.Audit.AuditReadAttempt? other) -> bool
+MPCore.Audit.AuditReadAttempt.Module.get -> string!
+MPCore.Audit.AuditReadAttempt.Module.init -> void
+MPCore.Audit.AuditScopeKind
+MPCore.Audit.AuditScopeKind.Platform = 1 -> MPCore.Audit.AuditScopeKind
+MPCore.Audit.AuditScopeKind.Tenant = 0 -> MPCore.Audit.AuditScopeKind
+MPCore.Audit.IAuditAccessAttributeResolver
+MPCore.Audit.IAuditAccessAttributeResolver.Resolve(MPCore.Audit.AuditEntry! entry, object? entity) -> System.Collections.Generic.IReadOnlyDictionary<string!, string?>!
+MPCore.Audit.IAuditReadRecorder
+MPCore.Audit.IAuditReadRecorder.CompleteReadAsync(MPCore.Audit.AuditReadAttempt! attempt, MPCore.Audit.AuditOutcome outcome, MPCore.Audit.AuditFailure? failure = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+MPCore.Audit.IAuditReadRecorder.RecordReadAsync(string! module, string! action, string? entityType = null, string? entityId = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+MPCore.Audit.IAuditReadRecorder.StartReadAsync(string! module, string! action, string? entityType = null, string? entityId = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<MPCore.Audit.AuditReadAttempt!>
+const MPCore.Audit.AuditReadAttempt.MetadataKey = "attemptId" -> string!
+override MPCore.Audit.AuditReadAttempt.Equals(object? obj) -> bool
+override MPCore.Audit.AuditReadAttempt.GetHashCode() -> int
+override MPCore.Audit.AuditReadAttempt.ToString() -> string!
+static MPCore.Audit.AuditPlatformScope.Enter() -> System.IDisposable!
+static MPCore.Audit.AuditPlatformScope.IsActive.get -> bool
+static MPCore.Audit.AuditReadAttempt.operator !=(MPCore.Audit.AuditReadAttempt? left, MPCore.Audit.AuditReadAttempt? right) -> bool
+static MPCore.Audit.AuditReadAttempt.operator ==(MPCore.Audit.AuditReadAttempt? left, MPCore.Audit.AuditReadAttempt? right) -> bool
+MPCore.Audit.IAuditUnsentRecords
+MPCore.Audit.IAuditUnsentRecords.HandOverAsync(int maxRecords, System.Func<System.Collections.Generic.IReadOnlyList<MPCore.Audit.AuditEntry!>!, System.Data.Common.DbTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! handOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+MPCore.Audit.AuditCapacity
+MPCore.Audit.AuditCapacity.Available = 0 -> MPCore.Audit.AuditCapacity
+MPCore.Audit.AuditCapacity.Exhausted = 2 -> MPCore.Audit.AuditCapacity
+MPCore.Audit.AuditCapacity.GapRecordsOnly = 1 -> MPCore.Audit.AuditCapacity
+MPCore.Audit.AuditCapacityExceededException
+MPCore.Audit.AuditCapacityExceededException.AuditCapacityExceededException() -> void
+MPCore.Audit.IAuditCapacity
+MPCore.Audit.IAuditCapacity.Current.get -> MPCore.Audit.AuditCapacity

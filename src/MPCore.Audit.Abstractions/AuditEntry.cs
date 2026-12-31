@@ -24,6 +24,15 @@ public enum AuditCategory
 
     /// <summary>A business action was attempted, with its outcome. Independent of whether any entity changed.</summary>
     BusinessAction = 1,
+
+    /// <summary>Data was read whose reading is itself audited. Recorded by <see cref="IAuditReadRecorder"/>.</summary>
+    Read = 2,
+
+    /// <summary>
+    /// A change of a fail-open entity was committed, and its detail record could not be captured. Carries what
+    /// happened to which record, by whom and when, and never a value.
+    /// </summary>
+    CaptureGap = 3,
 }
 
 /// <summary>The outcome of an audited action.</summary>
@@ -37,6 +46,19 @@ public enum AuditOutcome
 
     /// <summary>Attempted and failed for a reason other than a rule; nothing was committed.</summary>
     Failed = 2,
+
+    /// <summary>Begun, and its outcome not yet known. Alone, without a later entry of the same attempt, it means the outcome is unknown.</summary>
+    Started = 3,
+}
+
+/// <summary>What an entry belongs to: one tenant, or the platform as a whole.</summary>
+public enum AuditScopeKind
+{
+    /// <summary>One tenant, named by <see cref="AuditEntry.TenantId"/>.</summary>
+    Tenant = 0,
+
+    /// <summary>The platform as a whole. Only code inside an <see cref="AuditPlatformScope"/> records it.</summary>
+    Platform = 1,
 }
 
 /// <summary>The actor snapshot captured with an entry. Identity fields only; never a token, password or session secret.</summary>
@@ -92,4 +114,19 @@ public sealed record AuditEntry
     public IReadOnlyList<AuditFieldChange> Changes { get; init; } = [];
     /// <summary>Additional business context supplied by the recorder. Must not contain sensitive data.</summary>
     public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>();
+
+    // The members below are filled for a host that registers AuditCaptureOptions, and null or empty otherwise.
+
+    /// <summary>Identity of this record, unique across services. Storage elsewhere uses it to accept a record once.</summary>
+    public Guid? EventId { get; init; }
+    /// <summary>Tenant or platform. Null only on a record written before the host adopted <see cref="AuditCaptureOptions"/>.</summary>
+    public AuditScopeKind? Scope { get; init; }
+    /// <summary>Name of the product's retention class.</summary>
+    public string? RetentionClass { get; init; }
+    /// <summary>The product's access dimensions, as its <see cref="IAuditAccessAttributeResolver"/> filled them.</summary>
+    public IReadOnlyDictionary<string, string?> AccessAttributes { get; init; } = new Dictionary<string, string?>();
+    /// <summary>Version of the entity after the change, when its policy names a version property.</summary>
+    public long? RecordVersion { get; init; }
+    /// <summary>Place among the records of one save, from zero.</summary>
+    public int? Position { get; init; }
 }

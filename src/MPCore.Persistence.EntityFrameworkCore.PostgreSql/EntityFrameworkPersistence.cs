@@ -10,7 +10,8 @@ namespace MPCore.Persistence.EntityFrameworkCore.PostgreSql;
 
 /// <summary>
 /// The <see cref="IUnitOfWork"/> boundary for PostgreSQL. It stamps creation and modification
-/// instants from the injected time provider rather than from the ambient system clock.
+/// instants from the injected time provider rather than from the ambient system clock, and raises the
+/// version of every changed <see cref="IVersionedEntity"/>.
 /// </summary>
 public abstract class MPCoreDbContext : DbContext, IUnitOfWork
 {
@@ -37,7 +38,30 @@ public abstract class MPCoreDbContext : DbContext, IUnitOfWork
     }
 
     /// <inheritdoc />
-    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+
+    // Entity Framework Core sends every other way to save through one of the two below, so none of them goes past this boundary.
+
+#pragma warning disable RS0026 // The base class has both, each with this optional parameter. Without it here, a caller's code would no longer compile.
+    /// <inheritdoc />
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        Stamp();
+        await DrainAggregateEventsAsync(cancellationToken).ConfigureAwait(false);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+    }
+#pragma warning restore RS0026
+
+    /// <inheritdoc />
+    /// <remarks>Waits for the event sink, which has no synchronous form. Prefer the asynchronous save.</remarks>
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        Stamp();
+        DrainAggregateEventsAsync(CancellationToken.None).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    private void Stamp()
     {
         var now = _timeProvider.GetUtcNow();
 
@@ -53,8 +77,16 @@ public abstract class MPCoreDbContext : DbContext, IUnitOfWork
             }
         }
 
-        await DrainAggregateEventsAsync(cancellationToken).ConfigureAwait(false);
-        return await base.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var entry in ChangeTracker.Entries<IVersionedEntity>())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            {
+                // From the stored version and not from the current one: a save that failed and is tried again must
+                // not leave a hole in the sequence.
+                var version = entry.Property(entity => entity.Version);
+                version.CurrentValue = entry.State == EntityState.Added ? 1 : version.OriginalValue + 1;
+            }
+        }
     }
 
     /// <summary>
